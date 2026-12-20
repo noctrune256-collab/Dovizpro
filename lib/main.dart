@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:fl_chart/fl_chart.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'services/market_service.dart';
 
@@ -35,14 +36,34 @@ class Dashboard extends StatefulWidget {
 class _DashboardState extends State<Dashboard> {
   final api = MarketService(); final amount = TextEditingController(text: '100');
   Map<String,double> rates = {}; bool busy = true; String? error; DateTime? updated;
+  List<FlSpot> historySpots = []; bool historyBusy = false; String? historyError;
   int tab = 0; String from = 'USD', to = 'TRY'; final assets = <String>[]; final code = TextEditingController(); final qty = TextEditingController();
   Timer? refreshTimer;
-  @override void initState() { super.initState(); load(); refreshTimer = Timer.periodic(const Duration(minutes: 5), (_) => load(silent: true)); SharedPreferences.getInstance().then((p) { if (mounted) setState(() => assets.addAll(p.getStringList('assets') ?? [])); }); }
+  @override void initState() { super.initState(); load(); loadHistory(); refreshTimer = Timer.periodic(const Duration(minutes: 5), (_) => load(silent: true)); SharedPreferences.getInstance().then((p) { if (mounted) setState(() => assets.addAll(p.getStringList('assets') ?? [])); }); }
   @override void dispose() { refreshTimer?.cancel(); amount.dispose(); code.dispose(); qty.dispose(); super.dispose(); }
   Future<void> load({bool silent = false}) async {
     if (!silent && mounted) setState(() { busy = true; error = null; });
     try { final data = await api.fetchRates(); if (!mounted) return; setState(() { rates = data; busy = false; error = null; updated = DateTime.now(); }); }
     catch (e) { if (!mounted) return; setState(() { busy = false; error = e.toString().replaceFirst('Exception: ', ''); }); }
+  }
+  Future<void> loadHistory() async {
+    if (mounted) setState(() { historyBusy = true; historyError = null; });
+    try {
+      final values = await api.fetchUsdTryHistory(days: 30);
+      if (!mounted) return;
+      setState(() {
+        historySpots = values.asMap().entries
+            .map((entry) => FlSpot(entry.key.toDouble(), entry.value))
+            .toList();
+        historyBusy = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        historyBusy = false;
+        historyError = e.toString().replaceFirst('Exception: ', '');
+      });
+    }
   }
   double? get converted { final n = double.tryParse(amount.text.replaceAll(',', '.')); if (n == null || rates[from] == null || rates[to] == null) return null; return n * rates[to]! / rates[from]!; }
   Future<void> addAsset() async { final n = double.tryParse(qty.text.replaceAll(',', '.')); final c = code.text.trim().toUpperCase(); if (n == null || n <= 0 || c.isEmpty) return; setState(() => assets.add(c + '  •  ' + n.toStringAsFixed(3))); final p = await SharedPreferences.getInstance(); await p.setStringList('assets', assets); code.clear(); qty.clear(); }
@@ -67,7 +88,57 @@ class _DashboardState extends State<Dashboard> {
   Widget rateTile(String symbol, String name, double value) => Card(child: ListTile(leading: CircleAvatar(backgroundColor: green.withValues(alpha: .15), child: Text(symbol.substring(0, 2), style: const TextStyle(color: green))), title: Text(name), subtitle: Text('1 ' + symbol + ' karşılığı TRY'), trailing: Text(NumberFormat.currency(locale: 'tr_TR', symbol: '₺', decimalDigits: 3).format(value), style: const TextStyle(fontWeight: FontWeight.bold))));
   Widget converter() => ListView(padding: const EdgeInsets.all(18), children: [const Text('Döviz çevirici', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)), const SizedBox(height: 18), TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'Miktar', border: OutlineInputBorder())), const SizedBox(height: 12), currencySelect(from, (v) => setState(() => from = v!)), Center(child: IconButton.filledTonal(onPressed: () => setState(() { final old = from; from = to; to = old; }), icon: const Icon(Icons.swap_vert))), currencySelect(to, (v) => setState(() => to = v!)), const SizedBox(height: 20), Card(child: Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('HESAPLANAN TUTAR', style: TextStyle(color: Colors.grey)), const SizedBox(height: 8), Text(converted == null ? 'Kur verisi bekleniyor' : NumberFormat('#,##0.####', 'tr_TR').format(converted), style: const TextStyle(fontSize: 28, color: green, fontWeight: FontWeight.bold)), Text(to)]))), const SizedBox(height: 12), const Text('Hesaplama referans kurla yapılır; banka makasları dahil değildir.', style: TextStyle(color: Colors.grey, fontSize: 11))]);
   Widget currencySelect(String value, ValueChanged<String?> onChanged) => DropdownButtonFormField<String>(value: value, decoration: const InputDecoration(border: OutlineInputBorder()), items: ['USD','EUR','GBP','TRY','CHF','JPY','CAD','AUD'].map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(), onChanged: onChanged);
-  Widget markets() => ListView(padding: const EdgeInsets.all(18), children: [const Text('Piyasalar', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)), const SizedBox(height: 8), const Text('USD bazlı günlük referans kurlar', style: TextStyle(color: Colors.grey)), const SizedBox(height: 12), ...['TRY','EUR','GBP','CHF','JPY','CAD','AUD'].where((c) => rates[c] != null).map((c) => Card(child: ListTile(title: Text(c), subtitle: Text('1 USD = ' + rates[c]!.toStringAsFixed(4) + ' ' + c), leading: const Icon(Icons.show_chart, color: green)))), const SizedBox(height: 16), const Text('Altın, BIST ve kripto canlı fiyatları henüz veri sağlayıcısına bağlanmadı. Bu sürümde canlı fiyat olarak gösterilmez.', style: TextStyle(color: Colors.grey, fontSize: 11))]);
+  Widget markets() => RefreshIndicator(
+    onRefresh: () async { await load(); await loadHistory(); },
+    child: ListView(padding: const EdgeInsets.all(18), children: [
+      const Text('Piyasalar', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 8),
+      const Text('Günlük referans kurlar ve 30 günlük USD/TRY geçmişi', style: TextStyle(color: Colors.grey)),
+      const SizedBox(height: 16),
+      Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('USD / TRY • Son 30 gün', style: TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 18),
+          if (historyBusy && historySpots.isEmpty)
+            const SizedBox(height: 180, child: Center(child: CircularProgressIndicator())),
+          if (historyError != null)
+            Padding(padding: const EdgeInsets.symmetric(vertical: 18), child: Text(historyError!, style: const TextStyle(color: Colors.orange))),
+          if (historySpots.length > 1)
+            SizedBox(height: 190, child: LineChart(LineChartData(
+              minX: 0,
+              maxX: (historySpots.length - 1).toDouble(),
+              gridData: const FlGridData(show: true, drawVerticalLine: false),
+              borderData: FlBorderData(show: false),
+              titlesData: const FlTitlesData(
+                topTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                rightTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                bottomTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 48)),
+              ),
+              lineBarsData: [LineChartBarData(
+                spots: historySpots,
+                isCurved: true,
+                color: green,
+                barWidth: 3,
+                dotData: const FlDotData(show: false),
+                belowBarData: BarAreaData(show: true, color: green.withValues(alpha: .12)),
+              )],
+            ))),
+          if (!historyBusy && historySpots.length < 2 && historyError == null)
+            const Text('Grafik için yeterli geçmiş veri bulunamadı.', style: TextStyle(color: Colors.grey)),
+          const SizedBox(height: 8),
+          const Text('Kaynak: Frankfurter / ECB günlük referans verileri.', style: TextStyle(color: Colors.grey, fontSize: 10)),
+        ],
+      ))),
+      const SizedBox(height: 12),
+      const Text('Döviz kurları', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 8),
+      ...['TRY','EUR','GBP','CHF','JPY','CAD','AUD'].where((c) => rates[c] != null).map((c) => Card(child: ListTile(title: Text(c), subtitle: Text('1 USD = ' + rates[c]!.toStringAsFixed(4) + ' ' + c), leading: const Icon(Icons.show_chart, color: green)))),
+      const SizedBox(height: 16),
+      const Text('Altın, BIST ve kripto canlı fiyatları henüz veri sağlayıcısına bağlanmadı. Bu sürümde canlı fiyat olarak gösterilmez.', style: TextStyle(color: Colors.grey, fontSize: 11)),
+    ]),
+  );
   Widget portfolio() => ListView(padding: const EdgeInsets.all(18), children: [const Text('Portföyüm', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)), const SizedBox(height: 16), TextField(controller: code, decoration: const InputDecoration(labelText: 'Varlık kodu (USD, XAU vb.)', border: OutlineInputBorder())), const SizedBox(height: 10), TextField(controller: qty, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Miktar', border: OutlineInputBorder())), const SizedBox(height: 10), FilledButton.icon(onPressed: addAsset, icon: const Icon(Icons.add), label: const Text('Portföye ekle')), const SizedBox(height: 14), if (assets.isEmpty) const Text('Henüz varlık eklenmedi.', style: TextStyle(color: Colors.grey)), ...assets.asMap().entries.map((e) => Card(child: ListTile(title: Text(e.value), trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () async { setState(() => assets.removeAt(e.key)); final p = await SharedPreferences.getInstance(); await p.setStringList('assets', assets); }))))]);
   Widget settings() => ListView(padding: const EdgeInsets.all(18), children: [const Text('Ayarlar', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)), SwitchListTile(title: const Text('Koyu tema'), value: widget.dark, onChanged: widget.onTheme), const Divider(), const ListTile(leading: Icon(Icons.info_outline), title: Text('DövizPro'), subtitle: Text('Sürüm 1.0.0 • Android ve iOS')), const Padding(padding: EdgeInsets.all(8), child: Text('Veri kaynağı Frankfurter API / ECB referans kurlarıdır. Altın, BIST ve kripto için lisanslı veri entegrasyonu gerekir. Uygulama yatırım tavsiyesi vermez.', style: TextStyle(color: Colors.grey, fontSize: 11)))]);
 }
