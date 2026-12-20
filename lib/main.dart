@@ -36,7 +36,7 @@ class Dashboard extends StatefulWidget {
 class _DashboardState extends State<Dashboard> {
   final api = MarketService(); final amount = TextEditingController(text: '100');
   Map<String,double> rates = {}; bool busy = true; String? error; DateTime? updated;
-  List<FlSpot> historySpots = []; bool historyBusy = false; String? historyError;
+  List<FlSpot> historySpots = []; bool historyBusy = false; String? historyError; int historyDays = 30;
   int tab = 0; String from = 'USD', to = 'TRY'; final assets = <String>[]; final code = TextEditingController(); final qty = TextEditingController();
   Timer? refreshTimer;
   @override void initState() { super.initState(); load(); loadHistory(); refreshTimer = Timer.periodic(const Duration(minutes: 5), (_) => load(silent: true)); SharedPreferences.getInstance().then((p) { if (mounted) setState(() => assets.addAll(p.getStringList('assets') ?? [])); }); }
@@ -46,10 +46,11 @@ class _DashboardState extends State<Dashboard> {
     try { final data = await api.fetchRates(); if (!mounted) return; setState(() { rates = data; busy = false; error = null; updated = DateTime.now(); }); }
     catch (e) { if (!mounted) return; setState(() { busy = false; error = e.toString().replaceFirst('Exception: ', ''); }); }
   }
-  Future<void> loadHistory() async {
+  Future<void> loadHistory({int? days}) async {
+    if (days != null) historyDays = days;
     if (mounted) setState(() { historyBusy = true; historyError = null; });
     try {
-      final values = await api.fetchUsdTryHistory(days: 30);
+      final values = await api.fetchUsdTryHistory(days: historyDays);
       if (!mounted) return;
       setState(() {
         historySpots = values.asMap().entries
@@ -93,13 +94,19 @@ class _DashboardState extends State<Dashboard> {
     child: ListView(padding: const EdgeInsets.all(18), children: [
       const Text('Piyasalar', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
       const SizedBox(height: 8),
-      const Text('Günlük referans kurlar ve 30 günlük USD/TRY geçmişi', style: TextStyle(color: Colors.grey)),
+      Text('Günlük referans kurlar ve $historyDays günlük USD/TRY geçmişi', style: const TextStyle(color: Colors.grey)),
       const SizedBox(height: 16),
       Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('USD / TRY • Son 30 gün', style: TextStyle(fontWeight: FontWeight.bold)),
-          const SizedBox(height: 18),
+          const Text('USD / TRY geçmişi', style: TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, children: [7, 30, 90, 365].map((days) => ChoiceChip(
+            label: Text(days == 365 ? '1 yıl' : '$days gün'),
+            selected: historyDays == days,
+            onSelected: historyBusy ? null : (_) => loadHistory(days: days),
+          )).toList()),
+          const SizedBox(height: 14),
           if (historyBusy && historySpots.isEmpty)
             const SizedBox(height: 180, child: Center(child: CircularProgressIndicator())),
           if (historyError != null)
