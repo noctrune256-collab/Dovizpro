@@ -210,7 +210,7 @@ class _DashboardState extends State<Dashboard> {
         title: Text(coin.symbol.replaceAll('USDT', '')),
         subtitle: Text('24 saat hacim: ${NumberFormat.compact(locale: 'tr_TR').format(coin.quoteVolume)} USDT'),
         trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Text('$ ${NumberFormat('#,##0.####', 'en_US').format(coin.price)}', style: const TextStyle(fontWeight: FontWeight.bold)),
+          Text('\$ ${NumberFormat('#,##0.####', 'en_US').format(coin.price)}', style: const TextStyle(fontWeight: FontWeight.bold)),
           Text('${coin.changePercent >= 0 ? '+' : ''}${coin.changePercent.toStringAsFixed(2)}%', style: TextStyle(color: coin.changePercent >= 0 ? green : Colors.redAccent, fontSize: 12)),
         ]),
       ))),
