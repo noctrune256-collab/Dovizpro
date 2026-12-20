@@ -107,6 +107,7 @@ class _DashboardState extends State<Dashboard> {
             onSelected: historyBusy ? null : (_) => loadHistory(days: days),
           )).toList()),
           const SizedBox(height: 14),
+          if (historySpots.length > 1) historySummary(),
           if (historyBusy && historySpots.isEmpty)
             const SizedBox(height: 180, child: Center(child: CircularProgressIndicator())),
           if (historyError != null)
@@ -146,6 +147,48 @@ class _DashboardState extends State<Dashboard> {
       const Text('Altın, BIST ve kripto canlı fiyatları henüz veri sağlayıcısına bağlanmadı. Bu sürümde canlı fiyat olarak gösterilmez.', style: TextStyle(color: Colors.grey, fontSize: 11)),
     ]),
   );
+  Widget historySummary() {
+    final values = historySpots.map((spot) => spot.y).toList();
+    final first = values.first;
+    final last = values.last;
+    final change = first == 0 ? 0.0 : ((last - first) / first) * 100;
+    final lowest = values.reduce((a, b) => a < b ? a : b);
+    final highest = values.reduce((a, b) => a > b ? a : b);
+    final changeColor = change >= 0 ? green : Colors.redAccent;
+    final number = NumberFormat('#,##0.0000', 'tr_TR');
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('DÖNEM ÖZETİ', style: TextStyle(color: Colors.grey, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 1)),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('Değişim', style: TextStyle(color: Colors.grey, fontSize: 11)),
+                  const SizedBox(height: 4),
+                  Text('${change >= 0 ? '+' : ''}${change.toStringAsFixed(2)}%',
+                    style: TextStyle(color: changeColor, fontSize: 19, fontWeight: FontWeight.bold)),
+                ])),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('En düşük', style: TextStyle(color: Colors.grey, fontSize: 11)),
+                  const SizedBox(height: 4),
+                  Text('₺${number.format(lowest)}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                ])),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('En yüksek', style: TextStyle(color: Colors.grey, fontSize: 11)),
+                  const SizedBox(height: 4),
+                  Text('₺${number.format(highest)}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                ])),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
   Widget portfolio() => ListView(padding: const EdgeInsets.all(18), children: [const Text('Portföyüm', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)), const SizedBox(height: 16), TextField(controller: code, decoration: const InputDecoration(labelText: 'Varlık kodu (USD, XAU vb.)', border: OutlineInputBorder())), const SizedBox(height: 10), TextField(controller: qty, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Miktar', border: OutlineInputBorder())), const SizedBox(height: 10), FilledButton.icon(onPressed: addAsset, icon: const Icon(Icons.add), label: const Text('Portföye ekle')), const SizedBox(height: 14), if (assets.isEmpty) const Text('Henüz varlık eklenmedi.', style: TextStyle(color: Colors.grey)), ...assets.asMap().entries.map((e) => Card(child: ListTile(title: Text(e.value), trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () async { setState(() => assets.removeAt(e.key)); final p = await SharedPreferences.getInstance(); await p.setStringList('assets', assets); }))))]);
   Widget settings() => ListView(padding: const EdgeInsets.all(18), children: [const Text('Ayarlar', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)), SwitchListTile(title: const Text('Koyu tema'), value: widget.dark, onChanged: widget.onTheme), const Divider(), const ListTile(leading: Icon(Icons.info_outline), title: Text('DövizPro'), subtitle: Text('Sürüm 1.0.0 • Android ve iOS')), const Padding(padding: EdgeInsets.all(8), child: Text('Veri kaynağı Frankfurter API / ECB referans kurlarıdır. Altın, BIST ve kripto için lisanslı veri entegrasyonu gerekir. Uygulama yatırım tavsiyesi vermez.', style: TextStyle(color: Colors.grey, fontSize: 11)))]);
 }
