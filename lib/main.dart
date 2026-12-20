@@ -37,14 +37,36 @@ class _DashboardState extends State<Dashboard> {
   final api = MarketService(); final amount = TextEditingController(text: '100');
   Map<String,double> rates = {}; bool busy = true; String? error; DateTime? updated;
   List<FlSpot> historySpots = []; bool historyBusy = false; String? historyError; int historyDays = 30;
+  List<CryptoTicker> cryptoTickers = []; bool cryptoBusy = false; String? cryptoError; DateTime? cryptoUpdated;
   int tab = 0; String from = 'USD', to = 'TRY'; final assets = <String>[]; final code = TextEditingController(); final qty = TextEditingController();
   Timer? refreshTimer;
-  @override void initState() { super.initState(); load(); loadHistory(); refreshTimer = Timer.periodic(const Duration(minutes: 5), (_) => load(silent: true)); SharedPreferences.getInstance().then((p) { if (mounted) setState(() => assets.addAll(p.getStringList('assets') ?? [])); }); }
+  @override void initState() { super.initState(); load(); loadHistory(); loadCrypto(); refreshTimer = Timer.periodic(const Duration(minutes: 5), (_) { load(silent: true); loadHistory(); });
+    Timer.periodic(const Duration(minutes: 1), (_) { if (mounted) loadCrypto(); }); SharedPreferences.getInstance().then((p) { if (mounted) setState(() => assets.addAll(p.getStringList('assets') ?? [])); }); }
   @override void dispose() { refreshTimer?.cancel(); amount.dispose(); code.dispose(); qty.dispose(); super.dispose(); }
   Future<void> load({bool silent = false}) async {
     if (!silent && mounted) setState(() { busy = true; error = null; });
     try { final data = await api.fetchRates(); if (!mounted) return; setState(() { rates = data; busy = false; error = null; updated = DateTime.now(); }); }
     catch (e) { if (!mounted) return; setState(() { busy = false; error = e.toString().replaceFirst('Exception: ', ''); }); }
+  }
+  Future<void> loadCrypto() async {
+    if (cryptoBusy) return;
+    if (mounted) setState(() => cryptoBusy = true);
+    try {
+      final data = await api.fetchCryptoTickers();
+      if (!mounted) return;
+      setState(() {
+        cryptoTickers = data;
+        cryptoBusy = false;
+        cryptoError = null;
+        cryptoUpdated = DateTime.now();
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        cryptoBusy = false;
+        cryptoError = e.toString().replaceFirst('Exception: ', '');
+      });
+    }
   }
   Future<void> loadHistory({int? days}) async {
     if (days != null) historyDays = days;
@@ -90,7 +112,7 @@ class _DashboardState extends State<Dashboard> {
   Widget converter() => ListView(padding: const EdgeInsets.all(18), children: [const Text('Döviz çevirici', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)), const SizedBox(height: 18), TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'Miktar', border: OutlineInputBorder())), const SizedBox(height: 12), currencySelect(from, (v) => setState(() => from = v!)), Center(child: IconButton.filledTonal(onPressed: () => setState(() { final old = from; from = to; to = old; }), icon: const Icon(Icons.swap_vert))), currencySelect(to, (v) => setState(() => to = v!)), const SizedBox(height: 20), Card(child: Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('HESAPLANAN TUTAR', style: TextStyle(color: Colors.grey)), const SizedBox(height: 8), Text(converted == null ? 'Kur verisi bekleniyor' : NumberFormat('#,##0.####', 'tr_TR').format(converted), style: const TextStyle(fontSize: 28, color: green, fontWeight: FontWeight.bold)), Text(to)]))), const SizedBox(height: 12), const Text('Hesaplama referans kurla yapılır; banka makasları dahil değildir.', style: TextStyle(color: Colors.grey, fontSize: 11))]);
   Widget currencySelect(String value, ValueChanged<String?> onChanged) => DropdownButtonFormField<String>(value: value, decoration: const InputDecoration(border: OutlineInputBorder()), items: ['USD','EUR','GBP','TRY','CHF','JPY','CAD','AUD'].map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(), onChanged: onChanged);
   Widget markets() => RefreshIndicator(
-    onRefresh: () async { await load(); await loadHistory(); },
+    onRefresh: () async { await load(); await loadHistory(); await loadCrypto(); },
     child: ListView(padding: const EdgeInsets.all(18), children: [
       const Text('Piyasalar', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
       const SizedBox(height: 8),
@@ -144,7 +166,29 @@ class _DashboardState extends State<Dashboard> {
       const SizedBox(height: 8),
       ...['TRY','EUR','GBP','CHF','JPY','CAD','AUD'].where((c) => rates[c] != null).map((c) => Card(child: ListTile(title: Text(c), subtitle: Text('1 USD = ' + rates[c]!.toStringAsFixed(4) + ' ' + c), leading: const Icon(Icons.show_chart, color: green)))),
       const SizedBox(height: 16),
-      const Text('Altın, BIST ve kripto canlı fiyatları henüz veri sağlayıcısına bağlanmadı. Bu sürümde canlı fiyat olarak gösterilmez.', style: TextStyle(color: Colors.grey, fontSize: 11)),
+      const SizedBox(height: 18),
+      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        const Text('Kripto piyasası', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        TextButton.icon(onPressed: loadCrypto, icon: const Icon(Icons.refresh, size: 16), label: const Text('Yenile')),
+      ]),
+      if (cryptoError != null)
+        Text(cryptoError!, style: const TextStyle(color: Colors.orange, fontSize: 11)),
+      if (cryptoBusy && cryptoTickers.isEmpty)
+        const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator())),
+      ...cryptoTickers.map((coin) => Card(child: ListTile(
+        dense: true,
+        leading: CircleAvatar(backgroundColor: green.withValues(alpha: .14), child: Text(coin.symbol.replaceAll('USDT', '').substring(0, coin.symbol.replaceAll('USDT', '').length > 2 ? 2 : coin.symbol.replaceAll('USDT', '').length), style: const TextStyle(color: green, fontWeight: FontWeight.bold))),
+        title: Text(coin.symbol.replaceAll('USDT', '')),
+        subtitle: Text('24 saat hacim: ${NumberFormat.compact(locale: 'tr_TR').format(coin.quoteVolume)} USDT'),
+        trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Text('$ ${NumberFormat('#,##0.####', 'en_US').format(coin.price)}', style: const TextStyle(fontWeight: FontWeight.bold)),
+          Text('${coin.changePercent >= 0 ? '+' : ''}${coin.changePercent.toStringAsFixed(2)}%', style: TextStyle(color: coin.changePercent >= 0 ? green : Colors.redAccent, fontSize: 12)),
+        ]),
+      ))),
+      if (cryptoUpdated != null)
+        Text('Kripto son güncelleme: ${DateFormat('HH:mm:ss').format(cryptoUpdated!)} • Her dakika yenilenir', style: const TextStyle(color: Colors.grey, fontSize: 10)),
+      const SizedBox(height: 12),
+      const Text('Kripto verisi: Binance Spot herkese açık piyasa API. Altın ve BIST için henüz lisanslı veri bağlantısı bulunmuyor.', style: TextStyle(color: Colors.grey, fontSize: 11)),
     ]),
   );
   Widget historySummary() {
