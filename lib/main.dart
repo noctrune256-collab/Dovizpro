@@ -262,6 +262,63 @@ class _DashboardState extends State<Dashboard> {
       ),
     );
   }
-  Widget portfolio() => ListView(padding: const EdgeInsets.all(18), children: [const Text('Portföyüm', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)), const SizedBox(height: 16), TextField(controller: code, decoration: const InputDecoration(labelText: 'Varlık kodu (USD, XAU vb.)', border: OutlineInputBorder())), const SizedBox(height: 10), TextField(controller: qty, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Miktar', border: OutlineInputBorder())), const SizedBox(height: 10), FilledButton.icon(onPressed: addAsset, icon: const Icon(Icons.add), label: const Text('Portföye ekle')), const SizedBox(height: 14), if (assets.isEmpty) const Text('Henüz varlık eklenmedi.', style: TextStyle(color: Colors.grey)), ...assets.asMap().entries.map((e) => Card(child: ListTile(title: Text(e.value), trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () async { setState(() => assets.removeAt(e.key)); final p = await SharedPreferences.getInstance(); await p.setStringList('assets', assets); }))))]);
+  double? assetValueTry(String entry) {
+    final parts = entry.split('  •  ');
+    if (parts.length != 2) return null;
+    final symbol = parts.first.trim().toUpperCase();
+    final quantity = double.tryParse(parts.last.trim());
+    if (quantity == null) return null;
+    if (symbol == 'XAU') {
+      final usdTry = rates['TRY'];
+      return goldQuote == null || usdTry == null ? null : quantity * goldQuote!.usdPerGram * usdTry;
+    }
+    if (rates.containsKey(symbol) && rates['TRY'] != null) {
+      final currencyRate = symbol == 'USD' ? 1.0 : rates[symbol]!;
+      if (currencyRate == 0) return null;
+      return quantity * rates['TRY']! / currencyRate;
+    }
+    final coin = cryptoTickers.where((item) => item.symbol == '${symbol}USDT').firstOrNull;
+    if (coin != null && rates['TRY'] != null) {
+      return quantity * coin.price * rates['TRY']!;
+    }
+    return null;
+  }
+  Widget portfolio() {
+    final values = assets.map(assetValueTry).toList();
+    final priced = values.whereType<double>().toList();
+    final total = priced.fold<double>(0, (sum, value) => sum + value);
+    return ListView(padding: const EdgeInsets.all(18), children: [
+      const Text('Portföyüm', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 12),
+      Card(child: Padding(padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('TAHMİNİ PORTFÖY DEĞERİ', style: TextStyle(color: Colors.grey, fontSize: 11, letterSpacing: 1)),
+        const SizedBox(height: 6),
+        Text(priced.isEmpty ? 'Fiyat verisi bekleniyor' : NumberFormat.currency(locale: 'tr_TR', symbol: '₺', decimalDigits: 2).format(total), style: const TextStyle(fontSize: 25, fontWeight: FontWeight.bold, color: green)),
+        Text('${priced.length}/${assets.length} varlık fiyatlandırılabildi • Canlı/referans fiyatlarla yaklaşık değer', style: const TextStyle(color: Colors.grey, fontSize: 10)),
+      ]))),
+      const SizedBox(height: 12),
+      TextField(controller: code, decoration: const InputDecoration(labelText: 'Varlık kodu (USD, EUR, XAU gramı, BTC vb.)', border: OutlineInputBorder())),
+      const SizedBox(height: 10),
+      TextField(controller: qty, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Miktar', border: OutlineInputBorder())),
+      const SizedBox(height: 10),
+      FilledButton.icon(onPressed: addAsset, icon: const Icon(Icons.add), label: const Text('Portföye ekle')),
+      const SizedBox(height: 14),
+      if (assets.isEmpty) const Text('Henüz varlık eklenmedi.', style: TextStyle(color: Colors.grey)),
+      ...assets.asMap().entries.map((e) {
+        final value = assetValueTry(e.value);
+        return Card(child: ListTile(
+          title: Text(e.value),
+          subtitle: Text(value == null ? 'Fiyat verisi bulunamadı' : NumberFormat.currency(locale: 'tr_TR', symbol: '₺', decimalDigits: 2).format(value)),
+          trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () async {
+            setState(() => assets.removeAt(e.key));
+            final p = await SharedPreferences.getInstance();
+            await p.setStringList('assets', assets);
+          }),
+        ));
+      }),
+      const SizedBox(height: 10),
+      const Text('Desteklenen değerleme: döviz kodları, XAU (gram) ve listelenen USDT kripto paraları. BIST varlıkları fiyat bağlantısı olmadığı için toplam değere dahil edilmez. Alış maliyeti tutulmadığından kâr/zarar hesaplanmaz.', style: TextStyle(color: Colors.grey, fontSize: 11)),
+    ]);
+  }
   Widget settings() => ListView(padding: const EdgeInsets.all(18), children: [const Text('Ayarlar', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)), SwitchListTile(title: const Text('Koyu tema'), value: widget.dark, onChanged: widget.onTheme), const Divider(), const ListTile(leading: Icon(Icons.info_outline), title: Text('DövizPro'), subtitle: Text('Sürüm 1.0.0 • Android ve iOS')), const Padding(padding: EdgeInsets.all(8), child: Text('Veri kaynağı Frankfurter API / ECB referans kurlarıdır. Altın, BIST ve kripto için lisanslı veri entegrasyonu gerekir. Uygulama yatırım tavsiyesi vermez.', style: TextStyle(color: Colors.grey, fontSize: 11)))]);
 }
