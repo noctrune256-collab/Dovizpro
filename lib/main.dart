@@ -277,9 +277,9 @@ class _DashboardState extends State<Dashboard> {
       if (currencyRate == 0) return null;
       return quantity * rates['TRY']! / currencyRate;
     }
-    final coin = cryptoTickers.where((item) => item.symbol == '${symbol}USDT').firstOrNull;
-    if (coin != null && rates['TRY'] != null) {
-      return quantity * coin.price * rates['TRY']!;
+    final matches = cryptoTickers.where((item) => item.symbol == '${symbol}USDT');
+    if (matches.isNotEmpty && rates['TRY'] != null) {
+      return quantity * matches.first.price * rates['TRY']!;
     }
     return null;
   }
