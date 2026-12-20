@@ -18,6 +18,22 @@ class MarketService {
   }
 
 
+
+  Future<GoldQuote> fetchGoldSpot() async {
+    final uri = Uri.https('api.gold-api.com', '/price/XAU');
+    final response = await http.get(uri).timeout(const Duration(seconds: 12));
+    if (response.statusCode != 200) {
+      throw Exception('Altın fiyat servisi yanıt vermedi (${response.statusCode}).');
+    }
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    final price = (data['price'] as num?)?.toDouble();
+    final updated = DateTime.tryParse(data['updatedAt'] as String? ?? '');
+    if (price == null || price <= 0 || updated == null) {
+      throw Exception('Altın fiyat servisi geçersiz veri döndürdü.');
+    }
+    return GoldQuote(usdPerOunce: price, updatedAt: updated.toUtc());
+  }
+
   Future<List<CryptoTicker>> fetchCryptoTickers() async {
     const symbols = [
       'BTCUSDT', 'ETHUSDT', 'BNBUSDT', 'SOLUSDT', 'XRPUSDT',
@@ -82,4 +98,14 @@ class CryptoTicker {
     changePercent: double.parse(json['priceChangePercent'] as String),
     quoteVolume: double.parse(json['quoteVolume'] as String),
   );
+}
+
+
+class GoldQuote {
+  final double usdPerOunce;
+  final DateTime updatedAt;
+
+  const GoldQuote({required this.usdPerOunce, required this.updatedAt});
+
+  double get usdPerGram => usdPerOunce / 31.1034768;
 }
