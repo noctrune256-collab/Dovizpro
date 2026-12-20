@@ -2,20 +2,25 @@
 
 Android ve iOS için Flutter tabanlı finans takip uygulaması.
 
-## Başlangıç sürümü
-- Koyu/açık tema
-- Döviz referans kurları ve çevirici
-- Piyasa listesi ve favoriler
-- Yerel portföy kayıtları
-- Otomatik veri yenileme
-- GitHub Actions ile Android APK derlemesi ve iOS imzasız derleme kontrolü
+## Mevcut özellikler
+- Koyu/açık tema tercihini cihazda saklama
+- Frankfurter / Avrupa Merkez Bankası günlük referans döviz kurları
+- USD, EUR, GBP, TRY ve desteklenen para birimleri arasında çevirici
+- USD/TRY için 7, 30, 90 ve 365 günlük geçmiş grafik
+- Grafik döneminde değişim yüzdesi, en düşük ve en yüksek değer özeti
+- Binance Spot herkese açık API üzerinden seçili 12 kripto paranın fiyatı, 24 saatlik değişimi ve hacmi
+- Kripto fiyatlarını dakikada bir yenileme; döviz verilerini beş dakikada bir yenileme
+- Cihazda saklanan manuel portföy listesi
+- Android APK CI derlemesi ve iOS imzasız derleme kontrolü
 
-## Veri kaynağı ve sınırlar
-Kur verileri Frankfurter API üzerinden Avrupa Merkez Bankası referans kurları olarak alınır. Bunlar anlık banka alış/satış fiyatları değildir. Altın, BIST ve kripto canlı fiyatları henüz entegre edilmemiştir. Canlı kullanım için lisanslı piyasa veri sağlayıcısı ve API erişimi gerekir.
+## Veri kaynakları ve önemli sınırlar
+- Döviz kurları Frankfurter API üzerinden ECB günlük referans kurlarıdır; anlık banka alış/satış fiyatı değildir.
+- Kripto fiyatları Binance Spot piyasa verileridir; yalnızca listelenen USDT pariteleri gösterilir.
+- Altın ve BIST fiyatları henüz uygulamaya entegre edilmemiştir. Bunları güvenilir ve kullanım lisansı uygun bir veri sağlayıcısına bağlamak için sağlayıcı/API erişimi gerekir.
+- Portföy şimdilik manuel kayıt tutar; varlıkların otomatik piyasa değerlemesi ve kâr/zarar hesabı henüz yoktur.
+- Uygulama yatırım tavsiyesi vermez. Piyasa verileri gecikebilir, değişebilir veya servis sağlayıcısına bağlı olarak geçici olarak kullanılamayabilir.
 
-Portföy bu sürümde manuel kayıt tutar; otomatik değerleme ve yatırım tavsiyesi sunulmaz.
-
-## Geliştirme
+## Derleme
 Flutter stable ve Dart 3.3+ gerekir.
 
 - `flutter pub get`
