@@ -38,15 +38,28 @@ class _DashboardState extends State<Dashboard> {
   Map<String,double> rates = {}; bool busy = true; String? error; DateTime? updated;
   List<FlSpot> historySpots = []; bool historyBusy = false; String? historyError; int historyDays = 30;
   List<CryptoTicker> cryptoTickers = []; bool cryptoBusy = false; String? cryptoError; DateTime? cryptoUpdated;
+  GoldQuote? goldQuote; bool goldBusy = false; String? goldError;
   int tab = 0; String from = 'USD', to = 'TRY'; final assets = <String>[]; final code = TextEditingController(); final qty = TextEditingController();
   Timer? refreshTimer; Timer? cryptoRefreshTimer;
-  @override void initState() { super.initState(); load(); loadHistory(); loadCrypto(); refreshTimer = Timer.periodic(const Duration(minutes: 5), (_) { load(silent: true); loadHistory(); });
-    cryptoRefreshTimer = Timer.periodic(const Duration(minutes: 1), (_) { if (mounted) loadCrypto(); }); SharedPreferences.getInstance().then((p) { if (mounted) setState(() => assets.addAll(p.getStringList('assets') ?? [])); }); }
+  @override void initState() { super.initState(); load(); loadHistory(); loadCrypto(); loadGold(); refreshTimer = Timer.periodic(const Duration(minutes: 5), (_) { load(silent: true); loadHistory(); });
+    cryptoRefreshTimer = Timer.periodic(const Duration(minutes: 1), (_) { if (mounted) { loadCrypto(); loadGold(); } }); SharedPreferences.getInstance().then((p) { if (mounted) setState(() => assets.addAll(p.getStringList('assets') ?? [])); }); }
   @override void dispose() { refreshTimer?.cancel(); cryptoRefreshTimer?.cancel(); amount.dispose(); code.dispose(); qty.dispose(); super.dispose(); }
   Future<void> load({bool silent = false}) async {
     if (!silent && mounted) setState(() { busy = true; error = null; });
     try { final data = await api.fetchRates(); if (!mounted) return; setState(() { rates = data; busy = false; error = null; updated = DateTime.now(); }); }
     catch (e) { if (!mounted) return; setState(() { busy = false; error = e.toString().replaceFirst('Exception: ', ''); }); }
+  }
+  Future<void> loadGold() async {
+    if (goldBusy) return;
+    if (mounted) setState(() => goldBusy = true);
+    try {
+      final data = await api.fetchGoldSpot();
+      if (!mounted) return;
+      setState(() { goldQuote = data; goldBusy = false; goldError = null; });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() { goldBusy = false; goldError = e.toString().replaceFirst('Exception: ', ''); });
+    }
   }
   Future<void> loadCrypto() async {
     if (cryptoBusy) return;
@@ -112,7 +125,7 @@ class _DashboardState extends State<Dashboard> {
   Widget converter() => ListView(padding: const EdgeInsets.all(18), children: [const Text('Döviz çevirici', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)), const SizedBox(height: 18), TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'Miktar', border: OutlineInputBorder())), const SizedBox(height: 12), currencySelect(from, (v) => setState(() => from = v!)), Center(child: IconButton.filledTonal(onPressed: () => setState(() { final old = from; from = to; to = old; }), icon: const Icon(Icons.swap_vert))), currencySelect(to, (v) => setState(() => to = v!)), const SizedBox(height: 20), Card(child: Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('HESAPLANAN TUTAR', style: TextStyle(color: Colors.grey)), const SizedBox(height: 8), Text(converted == null ? 'Kur verisi bekleniyor' : NumberFormat('#,##0.####', 'tr_TR').format(converted), style: const TextStyle(fontSize: 28, color: green, fontWeight: FontWeight.bold)), Text(to)]))), const SizedBox(height: 12), const Text('Hesaplama referans kurla yapılır; banka makasları dahil değildir.', style: TextStyle(color: Colors.grey, fontSize: 11))]);
   Widget currencySelect(String value, ValueChanged<String?> onChanged) => DropdownButtonFormField<String>(value: value, decoration: const InputDecoration(border: OutlineInputBorder()), items: ['USD','EUR','GBP','TRY','CHF','JPY','CAD','AUD'].map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(), onChanged: onChanged);
   Widget markets() => RefreshIndicator(
-    onRefresh: () async { await load(); await loadHistory(); await loadCrypto(); },
+    onRefresh: () async { await load(); await loadHistory(); await loadCrypto(); await loadGold(); },
     child: ListView(padding: const EdgeInsets.all(18), children: [
       const Text('Piyasalar', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
       const SizedBox(height: 8),
@@ -167,6 +180,22 @@ class _DashboardState extends State<Dashboard> {
       ...['TRY','EUR','GBP','CHF','JPY','CAD','AUD'].where((c) => rates[c] != null).map((c) => Card(child: ListTile(title: Text(c), subtitle: Text('1 USD = ' + rates[c]!.toStringAsFixed(4) + ' ' + c), leading: const Icon(Icons.show_chart, color: green)))),
       const SizedBox(height: 16),
       const SizedBox(height: 18),
+      const Text('Altın spot fiyatı', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 8),
+      Card(child: ListTile(
+        leading: const CircleAvatar(backgroundColor: Color(0xFFFFD166), child: Icon(Icons.monetization_on, color: Color(0xFF5C4300))),
+        title: const Text('Has altın • XAU/USD'),
+        subtitle: Text(goldQuote == null ? (goldError ?? 'Fiyat yükleniyor...') : 'Ons: ${NumberFormat('#,##0.00', 'en_US').format(goldQuote!.usdPerOunce)} USD • Gram: ${NumberFormat('#,##0.00', 'en_US').format(goldQuote!.usdPerGram)} USD'),
+        trailing: goldQuote != null && rates['TRY'] != null
+            ? Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Text('₺${NumberFormat('#,##0.00', 'tr_TR').format(goldQuote!.usdPerGram * rates['TRY']!)}', style: const TextStyle(fontWeight: FontWeight.bold, color: green)),
+                const Text('gram karşılığı', style: TextStyle(fontSize: 10, color: Colors.grey)),
+              ])
+            : (goldBusy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('USD/ons')),
+      )),
+      if (goldQuote != null)
+        Text('Altın son güncelleme: ${DateFormat('HH:mm:ss').format(goldQuote!.updatedAt.toLocal())} • Spot referans, kuyumcu makası dahil değil.', style: const TextStyle(color: Colors.grey, fontSize: 10)),
+      const SizedBox(height: 18),
       Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
         const Text('Kripto piyasası', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         TextButton.icon(onPressed: loadCrypto, icon: const Icon(Icons.refresh, size: 16), label: const Text('Yenile')),
@@ -188,7 +217,7 @@ class _DashboardState extends State<Dashboard> {
       if (cryptoUpdated != null)
         Text('Kripto son güncelleme: ${DateFormat('HH:mm:ss').format(cryptoUpdated!)} • Her dakika yenilenir', style: const TextStyle(color: Colors.grey, fontSize: 10)),
       const SizedBox(height: 12),
-      const Text('Kripto verisi: Binance Spot herkese açık piyasa API. Altın ve BIST için henüz lisanslı veri bağlantısı bulunmuyor.', style: TextStyle(color: Colors.grey, fontSize: 11)),
+      const Text('Kripto: Binance Spot herkese açık piyasa API. Altın: Gold API spot verisi (USD/ons); gram TRY karşılığı referans USD/TRY ile hesaplanır. BIST verisi için lisanslı sağlayıcı bağlantısı henüz gerekli.', style: TextStyle(color: Colors.grey, fontSize: 11)),
     ]),
   );
   Widget historySummary() {
