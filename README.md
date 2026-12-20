@@ -12,6 +12,9 @@ Android ve iOS için Flutter tabanlı finans takip uygulaması.
 - Binance Spot herkese açık API üzerinden seçili 12 kripto paranın fiyatı, 24 saatlik değişimi ve hacmi
 - Kripto fiyatlarını dakikada bir yenileme; döviz verilerini beş dakikada bir yenileme
 - Cihazda saklanan manuel portföy listesi
+- Desteklenen döviz, altın (XAU gram) ve listelenen kripto varlıkları için yaklaşık TL değerlemesi
+- Bozuk veya eksik piyasa satırlarını diğer geçerli kripto verilerini kaybetmeden atlama
+- Piyasa yanıtlarında sayı, fiyat ve hacim doğrulaması
 - Android APK CI derlemesi ve iOS imzasız derleme kontrolü
 
 ## Veri kaynakları ve önemli sınırlar
@@ -19,7 +22,7 @@ Android ve iOS için Flutter tabanlı finans takip uygulaması.
 - Altın fiyatı Gold API spot USD/ons verisidir; gram/TL değeri ECB USD/TRY referans kuruyla hesaplanır ve kuyumcu alış/satış makasını içermez.
 - Kripto fiyatları Binance Spot piyasa verileridir; yalnızca listelenen USDT pariteleri gösterilir.
 - BIST verisi henüz uygulamaya entegre edilmemiştir. Borsa İstanbul verileri için sağlayıcı kapsamı ve görüntüleme lisansı uygun bir veri planı gerekir.
-- Portföy şimdilik manuel kayıt tutar; varlıkların otomatik piyasa değerlemesi ve kâr/zarar hesabı henüz yoktur.
+- Portföy manuel miktar kaydı tutar ve desteklenen varlıkları yaklaşık piyasa fiyatlarıyla TL cinsinden değerler. Alış maliyeti ve işlem geçmişi tutulmadığından gerçekleşmemiş/gerçekleşmiş kâr-zarar hesabı sunulmaz.
 - Uygulama yatırım tavsiyesi vermez. Piyasa verileri gecikebilir, değişebilir veya servis sağlayıcısına bağlı olarak geçici olarak kullanılamayabilir.
 
 ## Derleme
