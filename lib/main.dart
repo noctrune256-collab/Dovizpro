@@ -39,10 +39,10 @@ class _DashboardState extends State<Dashboard> {
   List<FlSpot> historySpots = []; bool historyBusy = false; String? historyError; int historyDays = 30;
   List<CryptoTicker> cryptoTickers = []; bool cryptoBusy = false; String? cryptoError; DateTime? cryptoUpdated;
   int tab = 0; String from = 'USD', to = 'TRY'; final assets = <String>[]; final code = TextEditingController(); final qty = TextEditingController();
-  Timer? refreshTimer;
+  Timer? refreshTimer; Timer? cryptoRefreshTimer;
   @override void initState() { super.initState(); load(); loadHistory(); loadCrypto(); refreshTimer = Timer.periodic(const Duration(minutes: 5), (_) { load(silent: true); loadHistory(); });
-    Timer.periodic(const Duration(minutes: 1), (_) { if (mounted) loadCrypto(); }); SharedPreferences.getInstance().then((p) { if (mounted) setState(() => assets.addAll(p.getStringList('assets') ?? [])); }); }
-  @override void dispose() { refreshTimer?.cancel(); amount.dispose(); code.dispose(); qty.dispose(); super.dispose(); }
+    cryptoRefreshTimer = Timer.periodic(const Duration(minutes: 1), (_) { if (mounted) loadCrypto(); }); SharedPreferences.getInstance().then((p) { if (mounted) setState(() => assets.addAll(p.getStringList('assets') ?? [])); }); }
+  @override void dispose() { refreshTimer?.cancel(); cryptoRefreshTimer?.cancel(); amount.dispose(); code.dispose(); qty.dispose(); super.dispose(); }
   Future<void> load({bool silent = false}) async {
     if (!silent && mounted) setState(() { busy = true; error = null; });
     try { final data = await api.fetchRates(); if (!mounted) return; setState(() { rates = data; busy = false; error = null; updated = DateTime.now(); }); }
