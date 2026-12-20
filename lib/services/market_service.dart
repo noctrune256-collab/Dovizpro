@@ -12,12 +12,16 @@ class MarketService {
     }
     final data = jsonDecode(response.body) as Map<String, dynamic>;
     final raw = data['rates'] as Map<String, dynamic>? ?? {};
-    final rates = raw.map((key, value) => MapEntry(key, (value as num).toDouble()));
+    final rates = <String, double>{};
+    for (final entry in raw.entries) {
+      final value = entry.value;
+      if (value is num && value.isFinite && value > 0) {
+        rates[entry.key] = value.toDouble();
+      }
+    }
     rates[base] = 1.0;
     return rates;
   }
-
-
 
   Future<GoldQuote> fetchGoldSpot() async {
     final uri = Uri.https('api.gold-api.com', '/price/XAU');
@@ -26,9 +30,10 @@ class MarketService {
       throw Exception('Altın fiyat servisi yanıt vermedi (${response.statusCode}).');
     }
     final data = jsonDecode(response.body) as Map<String, dynamic>;
-    final price = (data['price'] as num?)?.toDouble();
+    final rawPrice = data['price'];
+    final price = rawPrice is num ? rawPrice.toDouble() : null;
     final updated = DateTime.tryParse(data['updatedAt'] as String? ?? '');
-    if (price == null || price <= 0 || updated == null) {
+    if (price == null || !price.isFinite || price <= 0 || updated == null) {
       throw Exception('Altın fiyat servisi geçersiz veri döndürdü.');
     }
     return GoldQuote(usdPerOunce: price, updatedAt: updated.toUtc());
@@ -50,14 +55,26 @@ class MarketService {
       throw Exception('Kripto fiyat servisi yanıt vermedi (${response.statusCode}).');
     }
     final data = jsonDecode(response.body) as List<dynamic>;
-    final tickers = data
-        .map((item) => CryptoTicker.fromJson(item as Map<String, dynamic>))
-        .toList()
-      ..sort((a, b) => b.quoteVolume.compareTo(a.quoteVolume));
+    final tickers = <CryptoTicker>[];
+    for (final item in data) {
+      if (item is! Map<String, dynamic>) continue;
+      try {
+        tickers.add(CryptoTicker.fromJson(item));
+      } on FormatException {
+        // Ignore a malformed market row without discarding valid markets.
+      }
+    }
+    if (tickers.isEmpty) {
+      throw Exception('Kripto servisi geçerli piyasa verisi döndürmedi.');
+    }
+    tickers.sort((a, b) => b.quoteVolume.compareTo(a.quoteVolume));
     return tickers;
   }
 
   Future<List<double>> fetchUsdTryHistory({int days = 30}) async {
+    if (days <= 0 || days > 3650) {
+      throw ArgumentError.value(days, 'days', '1 ile 3650 arasında olmalı.');
+    }
     final end = DateTime.now();
     final start = end.subtract(Duration(days: days));
     String date(DateTime value) =>
@@ -71,13 +88,18 @@ class MarketService {
     final raw = data['rates'] as Map<String, dynamic>? ?? {};
     final entries = raw.entries.toList()
       ..sort((a, b) => a.key.compareTo(b.key));
-    return entries
-        .map((entry) => (entry.value as Map<String, dynamic>)['TRY'] as num)
-        .map((value) => value.toDouble())
-        .toList();
+    final values = <double>[];
+    for (final entry in entries) {
+      final row = entry.value;
+      if (row is! Map<String, dynamic>) continue;
+      final value = row['TRY'];
+      if (value is num && value.isFinite && value > 0) {
+        values.add(value.toDouble());
+      }
+    }
+    return values;
   }
 }
-
 
 class CryptoTicker {
   final String symbol;
@@ -92,14 +114,32 @@ class CryptoTicker {
     required this.quoteVolume,
   });
 
-  factory CryptoTicker.fromJson(Map<String, dynamic> json) => CryptoTicker(
-    symbol: json['symbol'] as String,
-    price: double.parse(json['lastPrice'] as String),
-    changePercent: double.parse(json['priceChangePercent'] as String),
-    quoteVolume: double.parse(json['quoteVolume'] as String),
-  );
-}
+  factory CryptoTicker.fromJson(Map<String, dynamic> json) {
+    final symbol = json['symbol'];
+    final price = _number(json['lastPrice']);
+    final change = _number(json['priceChangePercent']);
+    final volume = _number(json['quoteVolume']);
+    if (symbol is! String ||
+        !RegExp(r'^[A-Z0-9]+USDT$').hasMatch(symbol) ||
+        price == null || !price.isFinite || price <= 0 ||
+        change == null || !change.isFinite ||
+        volume == null || !volume.isFinite || volume < 0) {
+      throw const FormatException('Geçersiz kripto ticker verisi.');
+    }
+    return CryptoTicker(
+      symbol: symbol,
+      price: price,
+      changePercent: change,
+      quoteVolume: volume,
+    );
+  }
 
+  static double? _number(dynamic value) {
+    if (value is num) return value.toDouble();
+    if (value is String) return double.tryParse(value);
+    return null;
+  }
+}
 
 class GoldQuote {
   final double usdPerOunce;
