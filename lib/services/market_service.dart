@@ -12,7 +12,9 @@ class MarketService {
     }
     final data = jsonDecode(response.body) as Map<String, dynamic>;
     final raw = data['rates'] as Map<String, dynamic>? ?? {};
-    return raw.map((key, value) => MapEntry(key, (value as num).toDouble()));
+    final rates = raw.map((key, value) => MapEntry(key, (value as num).toDouble()));
+    rates[base] = 1.0;
+    return rates;
   }
 
 
